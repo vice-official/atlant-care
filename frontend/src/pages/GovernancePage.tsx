@@ -1,353 +1,338 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { AlertTriangle, Clock, ShieldAlert } from 'lucide-react';
 import {
-    clearLocalDecisionLog,
-    fetchCases,
-    fetchDecisionLog,
-    getApiMode,
-    getSimulateMlFailure,
-    getSimulateSaveFailure,
-    setSimulateMlFailure,
-    setSimulateSaveFailure,
-    submitDecision,
-} from '@/api/client';
-import { Sidebar } from '@/components/layout/Sidebar';
-import { Topbar } from '@/components/layout/Topbar';
-import { SearchCommandDialog } from '@/components/visual/SearchCommandDialog';
-import { OceanWaveLogo } from '@/components/visual/OceanWaveLogo';
-import { ToastItem, ToastRegion } from '@/components/ui/toast';
-import { OverviewPage } from '@/pages/OverviewPage';
-import { PortfolioPage } from '@/pages/PortfolioPage';
-import { RiskIntelligencePage } from '@/pages/RiskIntelligencePage';
-import { Client360Page } from '@/pages/Client360Page';
-import { InterventionsPage } from '@/pages/InterventionsPage';
-import { EconomicsPage } from '@/pages/EconomicsPage';
-import { GovernancePage } from '@/pages/GovernancePage';
-import { AuditLogPage } from '@/pages/AuditLogPage';
-import { ActionCode, CaseDetail, DecisionRecord, DecisionType, PageKey } from '@/types/api';
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { AnimatedBar } from '@/components/visual/AnimatedBar';
+import {
+    KpiCard,
+    KeyValueRow,
+    PageHeader,
+} from '@/components/visual/PageShell';
 
-export default function App() {
-    const [page, setPage] = useState<PageKey>('overview');
-    const [cases, setCases] = useState<CaseDetail[]>([]);
-    const [selectedCaseId, setSelectedCaseId] = useState<string>('');
-    const [logs, setLogs] = useState<DecisionRecord[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [refreshing, setRefreshing] = useState<boolean>(false);
-    const [loadError, setLoadError] = useState<string | null>(null);
+const ROLES = [
+    'Relationship Manager',
+    'Head of Retention',
+    'ML Analyst / Administrator',
+];
 
-    const [mlDown, setMlDown] = useState<boolean>(getSimulateMlFailure());
-    const [saveFail, setSaveFail] = useState<boolean>(getSimulateSaveFailure());
-
-    const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-        try {
-            return localStorage.getItem('care-sidebar') === 'collapsed';
-        } catch {
-            return false;
-        }
-    });
-    const [dark, setDark] = useState<boolean>(() => {
-        try {
-            return localStorage.getItem('care-theme') === 'dark';
-        } catch {
-            return false;
-        }
-    });
-    const [waveKey, setWaveKey] = useState<number>(0);
-    const [searchOpen, setSearchOpen] = useState<boolean>(false);
-    const [toasts, setToasts] = useState<ToastItem[]>([]);
-
-    const pushToast = useCallback((kind: ToastItem['kind'], title: string, detail: string) => {
-        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        setToasts((prev) => [...prev, { id, kind, title, detail }]);
-        if (kind !== 'error') {
-            const ms = kind === 'success' ? 4000 : 6000;
-            setTimeout(() => {
-                setToasts((prev) => prev.filter((t) => t.id !== id));
-            }, ms);
-        }
-    }, []);
-
-    const dismissToast = useCallback((id: string) => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, []);
-
-    useEffect(() => {
-        document.documentElement.classList.toggle('dark', dark);
-        try {
-            localStorage.setItem('care-theme', dark ? 'dark' : 'light');
-        } catch {
-            // ignore storage errors
-        }
-    }, [dark]);
-
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                setSearchOpen((prev) => !prev);
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, []);
-
-    const loadAll = useCallback(
-        async (showRefreshToast = false) => {
-            try {
-                if (showRefreshToast) setRefreshing(true);
-                else setLoading(true);
-                setLoadError(null);
-                const [caseList, logList] = await Promise.all([fetchCases(), fetchDecisionLog()]);
-                if (showRefreshToast) {
-                    await new Promise((r) => setTimeout(r, 550));
-                }
-                setCases(caseList);
-                setLogs(logList);
-                setSelectedCaseId((prev) => (prev ? prev : (caseList[0]?.case_id ?? '')));
-                if (showRefreshToast) {
-                    pushToast('success', 'Workspace data refreshed', 'Snapshot synchronized cleanly.');
-                }
-            } catch (err) {
-                const msg = err instanceof Error ? err.message : 'Unable to load workspace data.';
-                setLoadError(msg);
-                pushToast('error', 'Data load error', msg);
-            } finally {
-                setLoading(false);
-                setRefreshing(false);
-            }
-        },
-        [pushToast]
-    );
-
-    useEffect(() => {
-        loadAll(false);
-    }, [loadAll]);
-
-    const currentCase = useMemo(
-        () => cases.find((c) => c.case_id === selectedCaseId) ?? cases[0],
-        [cases, selectedCaseId]
-    );
-
-    function handleToggleTheme() {
-        setDark((d) => !d);
-        setWaveKey((k) => k + 1);
-    }
-
-    function handleToggleSidebar() {
-        setSidebarCollapsed((prev) => {
-            const next = !prev;
-            try {
-                localStorage.setItem('care-sidebar', next ? 'collapsed' : 'expanded');
-            } catch {
-                // ignore
-            }
-            return next;
-        });
-    }
-
-    function handleOpenCase(c: CaseDetail) {
-        setSelectedCaseId(c.case_id);
-        setPage('case360');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    async function handleToggleMlFailure() {
-        const next = !mlDown;
-        setMlDown(next);
-        await setSimulateMlFailure(next);
-        await loadAll(false);
-        pushToast(
-            next ? 'warning' : 'success',
-            next ? 'Model unavailable simulated' : 'ML fallback simulation reset',
-            next
-                ? 'Rule-based fallback (Architecture A) active.'
-                : 'Default workspace scoring state restored.'
-        );
-    }
-
-    function handleToggleSaveFailure() {
-        const next = !saveFail;
-        setSaveFail(next);
-        setSimulateSaveFailure(next);
-        pushToast(
-            next ? 'warning' : 'success',
-            next ? 'Save failure simulation enabled' : 'Save failure simulation disabled',
-            next
-                ? 'Decision submissions will simulate persistence failure.'
-                : 'Decision persistence restored.'
-        );
-    }
-
-    async function handleSubmitDecision(
-        decision: DecisionType,
-        actionCode: ActionCode,
-        comment?: string
-    ): Promise<boolean> {
-        if (!currentCase) return false;
-        try {
-            const saved = await submitDecision(currentCase, {
-                decision,
-                action_code: actionCode,
-                actor:
-                    currentCase.assigned_manager === 'Unassigned'
-                        ? 'RM-07 (stand-in)'
-                        : currentCase.assigned_manager,
-                comment,
-            });
-            const updated = await fetchDecisionLog();
-            setLogs(updated);
-            pushToast(
-                decision === 'ESCALATE_MANUAL' ? 'warning' : 'success',
-                decision === 'ESCALATE_MANUAL' ? 'Case escalated' : 'Decision recorded',
-                `${saved.decision_id} · ${saved.action_code}`
-            );
-            return true;
-        } catch (err) {
-            pushToast(
-                'error',
-                'Decision not saved',
-                err instanceof Error ? err.message : 'Persistence error. Please retry.'
-            );
-            return false;
-        }
-    }
+export function GovernancePage({
+                                   mlDown,
+                                   saveFail,
+                                   onToggleMlFailure,
+                                   onToggleSaveFailure,
+                               }: {
+    mlDown: boolean;
+    saveFail: boolean;
+    onToggleMlFailure: () => void;
+    onToggleSaveFailure: () => void;
+}) {
+    const [role, setRole] = useState<number>(2);
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
-            <Sidebar
-                page={page}
-                onSelectPage={(p) => {
-                    setPage(p);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                collapsed={sidebarCollapsed}
-                onToggleCollapse={handleToggleSidebar}
-                onToggleTheme={handleToggleTheme}
-                waveKey={waveKey}
-                apiMode={getApiMode()}
-                mlDown={mlDown}
+        <div className="space-y-6">
+            <PageHeader
+                eyebrow="Model Governance"
+                title="Model performance & readiness"
+                subtitle="Operational performance, model reliability, QA simulation controls, and deployment readiness gates."
             />
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>
+                        QA / Demo simulation controls (UX-05 &amp; UX-06)
+                    </CardTitle>
+                </CardHeader>
+
+                <CardContent className="flex flex-wrap gap-3">
+                    <Button
+                        variant={mlDown ? 'warning' : 'outline'}
+                        onClick={onToggleMlFailure}
+                    >
+                        <AlertTriangle className="h-4 w-4" />
+                        {mlDown
+                            ? 'ML Failure Active (Click to Reset)'
+                            : 'Simulate ML Failure (UX-05)'}
+                    </Button>
+
+                    <Button
+                        variant={saveFail ? 'destructive' : 'outline'}
+                        onClick={onToggleSaveFailure}
+                    >
+                        <ShieldAlert className="h-4 w-4" />
+                        {saveFail
+                            ? 'Audit Save Failure Active (Click to Reset)'
+                            : 'Simulate Audit Save Failure (UX-06)'}
+                    </Button>
+                </CardContent>
+            </Card>
+
+            <div
+                className="relative flex border-b border-border"
+                role="tablist"
+            >
+                {ROLES.map((label, idx) => (
+                    <button
+                        key={label}
+                        role="tab"
+                        aria-selected={role === idx}
+                        onClick={() => setRole(idx)}
+                        className={`relative flex-1 py-3.5 px-2 text-xs sm:text-sm font-bold transition-colors ${
+                            role === idx
+                                ? 'text-primary'
+                                : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                    >
+                        {label}
+
+                        {role === idx && (
+                            <motion.span
+                                layoutId="govRoleUnderline"
+                                transition={{
+                                    type: 'spring',
+                                    stiffness: 400,
+                                    damping: 32,
+                                }}
+                                className="absolute bottom-[-1px] left-0 right-0 h-[3px] rounded-full bg-gradient-to-r from-[#0e569b] to-[#06b6d4]"
+                            />
+                        )}
+                    </button>
+                ))}
+            </div>
 
             <motion.div
-                initial={false}
-                animate={{ paddingLeft: sidebarCollapsed ? 78 : 254 }}
-                transition={{ duration: 0.3, ease: [0.22, 0.8, 0.25, 1] }}
-                className="max-md:!pl-0 min-h-screen flex flex-col"
+                key={role}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-5"
             >
-                <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-8 pb-12 flex-1">
-                    <Topbar
-                        page={page}
-                        onSelectPage={setPage}
-                        onOpenSearch={() => setSearchOpen(true)}
-                        onRefresh={() => loadAll(true)}
-                        refreshing={refreshing}
-                        dark={dark}
-                        onToggleTheme={handleToggleTheme}
-                        mlDown={mlDown}
-                    />
+                {role === 0 && (
+                    <>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <KpiCard
+                                label="Current engine"
+                                value="Rules A"
+                                sub="Architecture A default"
+                                accentClass="border-t-cyan-500"
+                            />
 
-                    {loadError && (
-                        <div className="mb-6 rounded-xl border border-rose-500/35 bg-rose-500/12 p-4 text-sm font-semibold text-rose-700 dark:text-rose-200">
-                            {loadError}
-                        </div>
-                    )}
+                            <KpiCard
+                                label="Data freshness"
+                                value="08:00"
+                                sub="Daily snapshot update"
+                                accentClass="border-t-emerald-500"
+                            />
 
-                    {loading ? (
-                        <div className="min-h-[420px] grid place-items-center">
-                            <div className="flex flex-col items-center gap-3 text-center">
-                                <OceanWaveLogo loop className="w-16 h-16" />
-                                <div className="text-sm font-bold text-foreground">Loading Atlant CARE…</div>
-                                <div className="text-xs text-muted-foreground">
-                                    Preparing retention workspace &amp; M3 economics
-                                </div>
-                            </div>
+                            <KpiCard
+                                label="System status"
+                                value={mlDown ? 'Fallback' : 'Active'}
+                                sub="Operational status"
+                                accentClass="border-t-emerald-500"
+                            />
                         </div>
-                    ) : (
-                        <motion.div
-                            key={page}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.2, ease: [0.22, 0.8, 0.25, 1] }}
-                        >
-                            {page === 'overview' && (
-                                <OverviewPage
-                                    cases={cases}
-                                    logsCount={logs.length}
-                                    onOpenCase={handleOpenCase}
-                                    onNavigate={setPage}
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Operational reliability</CardTitle>
+                            </CardHeader>
+
+                            <CardContent>
+                                <KeyValueRow
+                                    label="Manual review workflow"
+                                    value={<Badge variant="low">Available</Badge>}
                                 />
-                            )}
-                            {page === 'portfolio' && (
-                                <PortfolioPage cases={cases} onOpenCase={handleOpenCase} />
-                            )}
-                            {page === 'risk' && (
-                                <RiskIntelligencePage
-                                    mlDown={mlDown}
-                                    onToggleMlFailure={handleToggleMlFailure}
+
+                                <KeyValueRow
+                                    label="Decision ownership"
+                                    value="Relationship Manager (human-in-the-loop)"
                                 />
-                            )}
-                            {page === 'case360' && currentCase && (
-                                <Client360Page
-                                    cases={cases}
-                                    currentCase={currentCase}
-                                    onSelectCase={(c) => setSelectedCaseId(c.case_id)}
-                                    onReviewIntervention={() => setPage('interventions')}
+
+                                <KeyValueRow
+                                    label="Automatic discounts"
+                                    value={<Badge variant="high">Disabled</Badge>}
                                 />
-                            )}
-                            {page === 'interventions' && currentCase && (
-                                <InterventionsPage
-                                    cases={cases}
-                                    currentCase={currentCase}
-                                    onSelectCase={(c) => setSelectedCaseId(c.case_id)}
-                                    onSubmitDecision={handleSubmitDecision}
-                                    onSimulateSaveError={() =>
-                                        pushToast(
-                                            'error',
-                                            'Decision not saved',
-                                            'Simulated save failure. No decision was recorded. Please retry.'
-                                        )
+                            </CardContent>
+                        </Card>
+                    </>
+                )}
+
+                {role === 1 && (
+                    <>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <KpiCard
+                                label="Review capacity"
+                                value="620"
+                                sub="Monthly planning · Arch A"
+                                accentClass="border-t-cyan-500"
+                            />
+
+                            <KpiCard
+                                label="Reviewed cases"
+                                value="186"
+                                sub="Illustrative cycle progress"
+                                accentClass="border-t-emerald-500"
+                            />
+
+                            <KpiCard
+                                label="Actionability"
+                                value="Pending"
+                                sub="Pilot validation required"
+                                accentClass="border-t-amber-500"
+                            />
+                        </div>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>
+                                    Retention performance &amp; oversight
+                                </CardTitle>
+                            </CardHeader>
+
+                            <CardContent>
+                                <KeyValueRow
+                                    label="Precision / Recall"
+                                    value="Awaiting frozen test sign-off"
+                                />
+
+                                <KeyValueRow
+                                    label="Discount approval controls"
+                                    value="Pricing + Compliance + Budget cap"
+                                />
+
+                                <KeyValueRow
+                                    label="Incremental retention impact"
+                                    value={
+                                        <Badge variant="medium">
+                                            Not validated
+                                        </Badge>
                                     }
-                                    onNavigate={setPage}
                                 />
-                            )}
-                            {page === 'economics' && <EconomicsPage />}
-                            {page === 'governance' && (
-                                <GovernancePage
-                                    mlDown={mlDown}
-                                    saveFail={saveFail}
-                                    onToggleMlFailure={handleToggleMlFailure}
-                                    onToggleSaveFailure={handleToggleSaveFailure}
-                                />
-                            )}
-                            {page === 'audit' && (
-                                <AuditLogPage
-                                    logs={logs}
-                                    apiMode={getApiMode()}
-                                    onClearLocal={() => {
-                                        clearLocalDecisionLog();
-                                        setLogs([]);
-                                        pushToast('success', 'Local demo log cleared', 'Browser audit log emptied.');
-                                    }}
-                                />
-                            )}
-                        </motion.div>
-                    )}
 
-                    <footer className="mt-10 pt-4 border-t border-border/70 text-xs text-muted-foreground flex flex-wrap justify-between gap-2">
-                        <span>ATLANT CARE · Case 02 / Team 7 · M3 Economics v1.0</span>
-                        <span>Illustrative / stand-in data · Not connected to live bank core systems</span>
-                    </footer>
-                </div>
+                                <KeyValueRow
+                                    label="ML review capacity ceiling"
+                                    value="≤ 420 unique cases / month (Arch B)"
+                                />
+                            </CardContent>
+                        </Card>
+                    </>
+                )}
+
+                {role === 2 && (
+                    <>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <KpiCard
+                                label="Precision target"
+                                value="≥10%"
+                                sub="Primary ML acceptance gate"
+                                accentClass="border-t-sky-500"
+                            />
+
+                            <KpiCard
+                                label="Recall target"
+                                value="≥20%"
+                                sub="Acceptance target"
+                                accentClass="border-t-cyan-500"
+                            />
+
+                            <KpiCard
+                                label="Median lead time"
+                                value="≥27d"
+                                sub="Early warning target"
+                                accentClass="border-t-emerald-500"
+                            />
+                        </div>
+
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between gap-2">
+                                <div>
+                                    <CardTitle>
+                                        ML Readiness Assessment
+                                    </CardTitle>
+
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                        0 / 6 validation criteria confirmed ·
+                                        Architecture A remains default until all gates pass.
+                                    </p>
+                                </div>
+
+                                <Badge variant="medium">
+                                    Awaiting validation
+                                </Badge>
+                            </CardHeader>
+
+                            <CardContent className="space-y-1">
+                                {[
+                                    ['Precision', '≥ 10%'],
+                                    ['Recall', '≥ 20%'],
+                                    ['Median warning lead time', '≥ 27 days'],
+                                    ['Precision@K', 'Above rules baseline at equal K'],
+                                    ['Manager actionability', '≥ 70%'],
+                                    ['Review capacity', '≤ 420 / month'],
+                                ].map(([name, target]) => (
+                                    <div
+                                        key={name}
+                                        className="flex items-center justify-between gap-3 py-3 border-b border-border/70 last:border-b-0"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <span className="h-8 w-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 grid place-items-center shrink-0">
+                                                <Clock className="h-4 w-4" />
+                                            </span>
+
+                                            <div>
+                                                <div className="text-sm font-bold text-foreground">
+                                                    {name}
+                                                </div>
+
+                                                <div className="text-xs text-muted-foreground">
+                                                    Target: {target}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <Badge variant="medium">
+                                            Pending
+                                        </Badge>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>
+                                    Historical rule-based baseline
+                                </CardTitle>
+                            </CardHeader>
+
+                            <CardContent>
+                                <AnimatedBar
+                                    label="Precision"
+                                    value={5.96}
+                                    colorClass="bg-sky-600"
+                                />
+
+                                <AnimatedBar
+                                    label="Recall"
+                                    value={20.29}
+                                    colorClass="bg-cyan-500"
+                                />
+
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Previous EDA baseline; frozen chronological test re-evaluation required (I5).
+                                </p>
+                            </CardContent>
+                        </Card>
+                    </>
+                )}
             </motion.div>
-
-            <SearchCommandDialog
-                open={searchOpen}
-                onOpenChange={setSearchOpen}
-                cases={cases}
-                onSelectCase={handleOpenCase}
-            />
-
-            <ToastRegion toasts={toasts} onDismiss={dismissToast} />
         </div>
     );
 }
