@@ -1,0 +1,20 @@
+[
+  {
+    "case_id": "CASE-2026-08-1042",
+    "client_id": "C-1042",
+    "client_name": "Meridian Group",
+    "demo_tag": "TYPICAL"
+  },
+  {
+    "case_id": "CASE-2026-08-2081",
+    "client_id": "C-2081",
+    "client_name": "Northstar Logistics",
+    "demo_tag": "HARD"
+  },
+  {
+    "case_id": "CASE-2026-08-3167",
+    "client_id": "C-3167",
+    "client_name": "Vertex Industries",
+    "demo_tag": "FAILURE"
+  }
+]

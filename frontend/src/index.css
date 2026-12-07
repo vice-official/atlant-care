@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 42% 96%;
+    --foreground: 215 48% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 48% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 48% 15%;
+    --primary: 213 84% 34%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 204 58% 92%;
+    --secondary-foreground: 213 72% 24%;
+    --muted: 208 38% 92%;
+    --muted-foreground: 212 24% 40%;
+    --accent: 191 88% 38%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 348 82% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 207 34% 85%;
+    --input: 207 34% 83%;
+    --ring: 191 88% 40%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 216 52% 7%;
+    --foreground: 206 50% 94%;
+    --card: 214 44% 11%;
+    --card-foreground: 206 50% 94%;
+    --popover: 214 46% 10%;
+    --popover-foreground: 206 50% 94%;
+    --primary: 202 95% 52%;
+    --primary-foreground: 216 60% 8%;
+    --secondary: 212 38% 17%;
+    --secondary-foreground: 204 68% 89%;
+    --muted: 213 36% 16%;
+    --muted-foreground: 208 28% 68%;
+    --accent: 187 90% 48%;
+    --accent-foreground: 216 60% 8%;
+    --destructive: 350 88% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 212 34% 20%;
+    --input: 212 34% 21%;
+    --ring: 187 90% 52%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 260ms ease, color 260ms ease;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.45);
+}

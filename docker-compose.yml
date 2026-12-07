@@ -1,0 +1,20 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_PATH=/data/care_audit.db
+      - MODEL_MODE=RULES_A
+    volumes:
+      - ./data:/data
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_MODE=live
+      - VITE_API_URL=http://localhost:8000/api/v1
+    depends_on:
+      - backend
